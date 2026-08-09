@@ -1,0 +1,179 @@
+"""Owns the Stream Deck Neo device: renders the clock, renders key icons from
+config, and launches the configured app when a key is pressed.
+
+This is the only thing allowed to talk to the USB device -- the configurator
+GUI only ever edits config.json, never opens the deck itself.
+"""
+
+import subprocess
+import threading
+import time
+from datetime import datetime
+
+from PIL import Image, ImageDraw, ImageFont
+from StreamDeck.DeviceManager import DeviceManager
+from StreamDeck.ImageHelpers import PILHelper
+
+from . import config as cfg
+from . import media
+
+FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+TIME_FORMAT = "%-I:%M %p"
+DATE_FORMAT = "%a %d %b"
+BRIGHTNESS = 60
+ICON_MAX_SIZE = 70
+LABEL_MAX_CHARS = 10
+
+# The two touch keys beside the screen aren't part of any page -- they're
+# permanent shortcuts to jump straight to the Media page or back Home,
+# since they exist outside the 8-key grid (nothing to lose reassigning them).
+MEDIA_TOUCH_COLOR = (90, 60, 200)
+HOME_TOUCH_COLOR = (230, 120, 40)
+
+
+class StreamDeckController:
+    def __init__(self):
+        self.deck = None
+        self.lock = threading.Lock()
+        self.running = False
+        self.time_font = ImageFont.truetype(FONT_PATH, 28)
+        self.date_font = ImageFont.truetype(FONT_PATH, 12)
+        self.label_font = ImageFont.truetype(FONT_PATH, 13)
+        self.config = {"pages": {"home": {"keys": {}}}}
+        self.config_mtime = None
+        self.last_clock_text = None
+        self.active_page = "home"
+
+    def connect(self):
+        decks = DeviceManager().enumerate()
+        self.deck = next((d for d in decks if d.deck_type() == "Stream Deck Neo"), None)
+        if self.deck is None:
+            raise RuntimeError("No Stream Deck Neo found.")
+        self.deck.open()
+        self.deck.reset()
+        self.deck.set_brightness(BRIGHTNESS)
+        self.deck.set_key_callback(self._on_key)
+        self.media_touch_key = self.deck.KEY_COUNT
+        self.home_touch_key = self.deck.KEY_COUNT + 1
+        self.deck.set_key_color(self.media_touch_key, *MEDIA_TOUCH_COLOR)
+        self.deck.set_key_color(self.home_touch_key, *HOME_TOUCH_COLOR)
+
+    def _current_keys(self):
+        pages = self.config.get("pages", {})
+        page = pages.get(self.active_page)
+        if page is None:
+            self.active_page = "home"
+            page = pages.get("home", {"keys": {}})
+        return page.get("keys", {})
+
+    def _on_key(self, deck, key, state):
+        if not state:
+            return
+        if key == self.media_touch_key:
+            self.active_page = "media"
+            self._render_all_keys()
+            return
+        if key == self.home_touch_key:
+            self.active_page = "home"
+            self._render_all_keys()
+            return
+        entry = self._current_keys().get(str(key))
+        if entry:
+            self._run_action(entry)
+
+    def _run_action(self, entry):
+        kind = entry.get("type", "app")
+        if kind == "app":
+            argv = entry.get("argv")
+            if argv:
+                try:
+                    subprocess.Popen(argv, start_new_session=True)
+                except (FileNotFoundError, OSError):
+                    pass
+        elif kind == "media":
+            media.run_action(entry.get("action"))
+
+    def _reload_config_if_changed(self):
+        try:
+            mtime = cfg.CONFIG_FILE.stat().st_mtime
+        except FileNotFoundError:
+            return
+        if mtime != self.config_mtime:
+            self.config_mtime = mtime
+            self.config = cfg.load_config()
+            self._render_all_keys()
+
+    def _render_all_keys(self):
+        for key in range(self.deck.KEY_COUNT):
+            self._render_key(key)
+
+    def _render_key(self, key):
+        entry = self._current_keys().get(str(key))
+        image = PILHelper.create_key_image(self.deck)
+        draw = ImageDraw.Draw(image)
+
+        if entry and entry.get("icon"):
+            icon_path = cfg.CONFIG_DIR / entry["icon"]
+            if icon_path.exists():
+                icon = Image.open(icon_path).convert("RGBA")
+                icon.thumbnail((ICON_MAX_SIZE, ICON_MAX_SIZE), Image.LANCZOS)
+                pos = ((image.width - icon.width) // 2, 4)
+                image.paste(icon, pos, icon)
+
+        if entry and entry.get("name"):
+            label = entry["name"]
+            if len(label) > LABEL_MAX_CHARS:
+                label = label[:LABEL_MAX_CHARS - 1] + "…"
+            bbox = draw.textbbox((0, 0), label, font=self.label_font)
+            w = bbox[2] - bbox[0]
+            draw.text(((image.width - w) / 2 - bbox[0], 78), label, font=self.label_font, fill="white")
+
+        with self.lock:
+            self.deck.set_key_image(key, PILHelper.to_native_key_format(self.deck, image))
+
+    def _render_clock(self):
+        now = datetime.now()
+        time_text = now.strftime(TIME_FORMAT)
+        date_text = now.strftime(DATE_FORMAT)
+
+        clock_text = time_text + date_text
+        if clock_text == self.last_clock_text:
+            return
+        self.last_clock_text = clock_text
+
+        image = PILHelper.create_screen_image(self.deck)
+        draw = ImageDraw.Draw(image)
+        w, h = image.size
+
+        tb = draw.textbbox((0, 0), time_text, font=self.time_font)
+        tw = tb[2] - tb[0]
+        draw.text(((w - tw) / 2 - tb[0], 12 - tb[1]), time_text, font=self.time_font, fill="white")
+
+        db = draw.textbbox((0, 0), date_text, font=self.date_font)
+        dw = db[2] - db[0]
+        draw.text(((w - dw) / 2 - db[0], h - 20), date_text, font=self.date_font, fill="grey")
+
+        with self.lock:
+            self.deck.set_screen_image(PILHelper.to_native_screen_format(self.deck, image))
+
+    def run(self):
+        self.connect()
+        self._reload_config_if_changed()
+        self._render_all_keys()
+        self.running = True
+        try:
+            while self.running:
+                self._render_clock()
+                self._reload_config_if_changed()
+                time.sleep(1 - (time.time() % 1))
+        finally:
+            with self.lock:
+                self.deck.set_screen_image(None)
+                for key in range(self.deck.KEY_COUNT):
+                    self.deck.set_key_image(key, None)
+                self.deck.set_key_color(self.media_touch_key, 0, 0, 0)
+                self.deck.set_key_color(self.home_touch_key, 0, 0, 0)
+                self.deck.close()
+
+    def stop(self):
+        self.running = False
