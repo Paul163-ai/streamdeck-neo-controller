@@ -14,6 +14,13 @@ import threading
 import time
 from pathlib import Path
 
+# The .deb package vendors this pure-Python library since Ubuntu's
+# python3-elgato-streamdeck is too old to support the Neo; when running from
+# a venv (development) this directory just won't exist and is a no-op.
+_VENDOR_DIR = Path(__file__).parent / "vendor"
+if _VENDOR_DIR.is_dir():
+    sys.path.insert(0, str(_VENDOR_DIR))
+
 import gi
 
 gi.require_version("XApp", "1.0")

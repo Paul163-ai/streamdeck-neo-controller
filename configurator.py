@@ -5,6 +5,7 @@ This never opens the USB device -- it only edits config.json and writes
 rendered icon PNGs. daemon.py (if running) picks up changes automatically.
 """
 
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -24,6 +25,7 @@ APP_ICON = Path(__file__).parent / "assets" / "icon.png"
 DAEMON_SCRIPT = Path(__file__).parent / "daemon.py"
 DRAG_THRESHOLD = 6
 HOVER_COLOR = "#4a90d9"
+AUTOSTART_EXEC = shlex.join([sys.executable, str(DAEMON_SCRIPT)])
 
 
 def ensure_daemon_running():
@@ -160,6 +162,16 @@ class ConfiguratorApp(tk.Tk):
             btn.bind("<Button-3>", lambda e, k=key: self._on_right_click(k, e))
 
             self._refresh_key_button(key)
+
+        self.autostart_var = tk.BooleanVar(value=cfg.is_autostart_enabled())
+        autostart_check = ttk.Checkbutton(
+            self, text="Start on login", variable=self.autostart_var,
+            command=self._on_autostart_toggle,
+        )
+        autostart_check.pack(pady=(0, 10))
+
+    def _on_autostart_toggle(self):
+        cfg.set_autostart(self.autostart_var.get(), AUTOSTART_EXEC)
 
     def _home_keys(self):
         return self.config_data["pages"]["home"]["keys"]

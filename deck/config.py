@@ -10,6 +10,9 @@ ICON_DIR = CONFIG_DIR / "icons"
 DAEMON_PID_FILE = CONFIG_DIR / "daemon.pid"
 CONFIGURATOR_PID_FILE = CONFIG_DIR / "configurator.pid"
 
+AUTOSTART_DIR = Path.home() / ".config" / "autostart"
+AUTOSTART_FILE = AUTOSTART_DIR / "streamdeck-neo-daemon.desktop"
+
 
 def load_config():
     if not CONFIG_FILE.exists():
@@ -21,7 +24,10 @@ def load_config():
             # Migrate the old single-page format: {"keys": {...}}.
             config = {"pages": {"home": {"keys": config.get("keys", {})}}}
 
-    if _ensure_media_page(config):
+    changed = _ensure_media_page(config)
+    changed = _ensure_app_button(config, "3", "spotify.desktop", "Spotify", "media-spotify.png") or changed
+    changed = _ensure_app_button(config, "7", "org.gnome.Rhythmbox3.desktop", "Rhythmbox", "media-rhythmbox.png") or changed
+    if changed:
         save_config(config)
 
     return config
@@ -45,6 +51,28 @@ def _ensure_media_page(config):
         "5": {"type": "media", "action": "mute", "name": "Mute", "icon": icons["mute"]},
         "6": {"type": "media", "action": "volume_up", "name": "Vol +", "icon": icons["volume_up"]},
     }}
+    return True
+
+
+def _ensure_app_button(config, key, app_id, label, icon_filename):
+    """Adds an installed app's launcher to the given Media page key, the
+    first time that key is empty and the app is installed. Never touches an
+    already-occupied key."""
+    media_keys = config.get("pages", {}).get("media", {}).get("keys", {})
+    if key in media_keys:
+        return False
+
+    from deck import apps as app_index
+
+    app = next((a for a in app_index.list_apps() if a["id"] == app_id), None)
+    if app is None:
+        return False
+
+    icon_rel = f"icons/{icon_filename}"
+    if not app_index.render_icon(app["icon"], ICON_DIR / icon_filename, size=96):
+        return False
+
+    media_keys[key] = {"type": "app", "name": label, "argv": app["argv"], "icon": icon_rel}
     return True
 
 
@@ -98,3 +126,23 @@ def clear_configurator_pid():
 
 def is_configurator_running():
     return _is_running(CONFIGURATOR_PID_FILE, "configurator.py")
+
+
+def is_autostart_enabled():
+    return AUTOSTART_FILE.exists()
+
+
+def set_autostart(enabled, exec_cmd):
+    """exec_cmd is a fully-shell-quoted command string, e.g. from shlex.join()."""
+    if enabled:
+        AUTOSTART_DIR.mkdir(parents=True, exist_ok=True)
+        AUTOSTART_FILE.write_text(
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            "Name=Stream Deck Neo Daemon\n"
+            f"Exec={exec_cmd}\n"
+            "NoDisplay=true\n"
+            "X-GNOME-Autostart-enabled=true\n"
+        )
+    else:
+        AUTOSTART_FILE.unlink(missing_ok=True)
