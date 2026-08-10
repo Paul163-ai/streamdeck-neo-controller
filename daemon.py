@@ -30,7 +30,7 @@ from gi.repository import GLib, Gtk, XApp
 from deck import config as cfg
 from deck.controller import StreamDeckController
 
-ICON_PATH = Path(__file__).parent / "assets" / "icon.png"
+ICON_PATH = Path(__file__).parent / "assets" / "tray-icon.png"
 CONFIGURATOR_SCRIPT = Path(__file__).parent / "configurator.py"
 
 
