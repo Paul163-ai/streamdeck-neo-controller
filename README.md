@@ -4,6 +4,8 @@ An unofficial Linux controller for the [Elgato Stream Deck Neo](https://www.elga
 
 It turns the Neo's lower info panel into a live clock, lets you assign installed applications to its 8 keys through a GUI, and adds a media-control page (play/pause, next/previous, volume, mute) reachable via the two touch keys — with real desktop OSD integration, not a reimplementation of it.
 
+![Configurator window showing the Home page's 8 assigned keys](assets/screenshot-configurator.png)
+
 ## Features
 
 - **Live clock** on the lower info panel (`h:mm AM/PM` + date), updates only when the displayed text actually changes.
