@@ -6,6 +6,7 @@ GUI only ever edits config.json, never opens the deck itself.
 """
 
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime
@@ -30,6 +31,11 @@ LABEL_MAX_CHARS = 10
 MEDIA_TOUCH_COLOR = (90, 60, 200)
 HOME_TOUCH_COLOR = (230, 120, 40)
 
+# How long to wait before retrying after the device drops out -- e.g. the
+# kernel re-enumerates it as a new USB instance on suspend/resume, which
+# invalidates whatever handle was already open.
+RECONNECT_DELAY = 3
+
 
 class StreamDeckController:
     def __init__(self):
@@ -43,6 +49,8 @@ class StreamDeckController:
         self.config_mtime = None
         self.last_clock_text = None
         self.active_page = "home"
+        self.media_touch_key = None
+        self.home_touch_key = None
 
     def connect(self):
         decks = DeviceManager().enumerate()
@@ -57,6 +65,10 @@ class StreamDeckController:
         self.home_touch_key = self.deck.KEY_COUNT + 1
         self.deck.set_key_color(self.media_touch_key, *MEDIA_TOUCH_COLOR)
         self.deck.set_key_color(self.home_touch_key, *HOME_TOUCH_COLOR)
+        # Force a redraw even if the clock text hasn't changed since the
+        # last (now-stale) render -- the physical screen is blank after the
+        # reset() above, whether this is the first connect or a reconnect.
+        self.last_clock_text = None
 
     def _current_keys(self):
         pages = self.config.get("pages", {})
@@ -157,23 +169,41 @@ class StreamDeckController:
             self.deck.set_screen_image(PILHelper.to_native_screen_format(self.deck, image))
 
     def run(self):
-        self.connect()
-        self._reload_config_if_changed()
-        self._render_all_keys()
         self.running = True
-        try:
-            while self.running:
-                self._render_clock()
+        while self.running:
+            try:
+                self.connect()
                 self._reload_config_if_changed()
-                time.sleep(1 - (time.time() % 1))
-        finally:
+                self._render_all_keys()
+                self._device_loop()
+            except Exception as exc:
+                print(f"[streamdeck] device error, reconnecting: {exc}", file=sys.stderr)
+                self._safe_disconnect()
+                if self.running:
+                    time.sleep(RECONNECT_DELAY)
+        self._safe_disconnect()
+
+    def _device_loop(self):
+        while self.running:
+            self._render_clock()
+            self._reload_config_if_changed()
+            time.sleep(1 - (time.time() % 1))
+
+    def _safe_disconnect(self):
+        if self.deck is None:
+            return
+        try:
             with self.lock:
                 self.deck.set_screen_image(None)
                 for key in range(self.deck.KEY_COUNT):
                     self.deck.set_key_image(key, None)
-                self.deck.set_key_color(self.media_touch_key, 0, 0, 0)
-                self.deck.set_key_color(self.home_touch_key, 0, 0, 0)
+                if self.media_touch_key is not None:
+                    self.deck.set_key_color(self.media_touch_key, 0, 0, 0)
+                    self.deck.set_key_color(self.home_touch_key, 0, 0, 0)
                 self.deck.close()
+        except Exception:
+            pass
+        self.deck = None
 
     def stop(self):
         self.running = False
