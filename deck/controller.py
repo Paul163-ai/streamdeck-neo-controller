@@ -17,6 +17,7 @@ from StreamDeck.ImageHelpers import PILHelper
 
 from . import config as cfg
 from . import media
+from . import meet
 
 FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 TIME_FORMAT = "%-I:%M %p"
@@ -26,9 +27,12 @@ ICON_MAX_SIZE = 70
 LABEL_MAX_CHARS = 10
 
 # The two touch keys beside the screen aren't part of any page -- they're
-# permanent shortcuts to jump straight to the Media page or back Home,
-# since they exist outside the 8-key grid (nothing to lose reassigning them).
-MEDIA_TOUCH_COLOR = (90, 60, 200)
+# permanent navigation, since they exist outside the 8-key grid (nothing to
+# lose reassigning them). Left cycles through the built-in pages in order;
+# right always jumps straight back Home. This scales to any number of pages
+# without needing to spend a slot on any single page's own 8 keys.
+PAGE_ORDER = ["home", "media", "meet"]
+NEXT_TOUCH_COLOR = (90, 60, 200)
 HOME_TOUCH_COLOR = (230, 120, 40)
 
 # How long to wait before retrying after the device drops out -- e.g. the
@@ -49,7 +53,7 @@ class StreamDeckController:
         self.config_mtime = None
         self.last_clock_text = None
         self.active_page = "home"
-        self.media_touch_key = None
+        self.next_touch_key = None
         self.home_touch_key = None
 
     def connect(self):
@@ -61,9 +65,9 @@ class StreamDeckController:
         self.deck.reset()
         self.deck.set_brightness(BRIGHTNESS)
         self.deck.set_key_callback(self._on_key)
-        self.media_touch_key = self.deck.KEY_COUNT
+        self.next_touch_key = self.deck.KEY_COUNT
         self.home_touch_key = self.deck.KEY_COUNT + 1
-        self.deck.set_key_color(self.media_touch_key, *MEDIA_TOUCH_COLOR)
+        self.deck.set_key_color(self.next_touch_key, *NEXT_TOUCH_COLOR)
         self.deck.set_key_color(self.home_touch_key, *HOME_TOUCH_COLOR)
         # Force a redraw even if the clock text hasn't changed since the
         # last (now-stale) render -- the physical screen is blank after the
@@ -81,8 +85,13 @@ class StreamDeckController:
     def _on_key(self, deck, key, state):
         if not state:
             return
-        if key == self.media_touch_key:
-            self.active_page = "media"
+        if key == self.next_touch_key:
+            pages_present = [p for p in PAGE_ORDER if p in self.config.get("pages", {})]
+            if self.active_page in pages_present:
+                idx = pages_present.index(self.active_page)
+                self.active_page = pages_present[(idx + 1) % len(pages_present)]
+            else:
+                self.active_page = "home"
             self._render_all_keys()
             return
         if key == self.home_touch_key:
@@ -104,6 +113,8 @@ class StreamDeckController:
                     pass
         elif kind == "media":
             media.run_action(entry.get("action"))
+        elif kind == "meet":
+            meet.run_action(entry.get("action"))
 
     def _reload_config_if_changed(self):
         try:
@@ -197,8 +208,8 @@ class StreamDeckController:
                 self.deck.set_screen_image(None)
                 for key in range(self.deck.KEY_COUNT):
                     self.deck.set_key_image(key, None)
-                if self.media_touch_key is not None:
-                    self.deck.set_key_color(self.media_touch_key, 0, 0, 0)
+                if self.next_touch_key is not None:
+                    self.deck.set_key_color(self.next_touch_key, 0, 0, 0)
                     self.deck.set_key_color(self.home_touch_key, 0, 0, 0)
                 self.deck.close()
         except Exception:

@@ -1,0 +1,116 @@
+"""Google Meet controls, implemented by finding the Meet browser window,
+activating it, then sending Meet's own keyboard shortcuts -- Meet is a web
+app, not a system app, so there's no MPRIS/D-Bus hook like the media page
+uses; this is the only way to drive it from outside the tab.
+
+Shortcuts per Google's own documentation: Ctrl+D toggles the mic, Ctrl+E
+toggles the camera, Ctrl+Alt+H raises/lowers your hand. There's deliberately
+no "leave call" shortcut in Meet (to prevent accidental hangups), so that
+action isn't offered here.
+
+Window matching is a plain title substring match ("Meet"), since Meet runs
+as a browser tab with no separate window class to key off of -- it'll only
+find a Meet tab if the browser exposes _NET_WM_NAME for it (true for
+Chrome/Chromium/Brave/Firefox) and there happens to be a tab titled that.
+"""
+
+from Xlib import X, XK
+from Xlib.display import Display
+from Xlib.ext import xtest
+from Xlib.protocol import event as xevent
+
+WINDOW_TITLE_MATCH = "Meet"
+
+_display = None
+
+
+def _get_display():
+    global _display
+    if _display is None:
+        _display = Display()
+    return _display
+
+
+def _find_window(display, substr):
+    root = display.screen().root
+    net_client_list = display.intern_atom("_NET_CLIENT_LIST")
+    net_wm_name = display.intern_atom("_NET_WM_NAME")
+    utf8_string = display.intern_atom("UTF8_STRING")
+
+    prop = root.get_full_property(net_client_list, X.AnyPropertyType)
+    if not prop:
+        return None
+
+    substr = substr.lower()
+    for win_id in prop.value:
+        win = display.create_resource_object("window", win_id)
+        name_prop = win.get_full_property(net_wm_name, utf8_string)
+        if not name_prop:
+            continue
+        title = name_prop.value.decode("utf-8", "replace")
+        if substr in title.lower():
+            return win_id
+    return None
+
+
+def _activate_window(display, win_id):
+    root = display.screen().root
+    win = display.create_resource_object("window", win_id)
+    net_active_window = display.intern_atom("_NET_ACTIVE_WINDOW")
+    ev = xevent.ClientMessage(
+        window=win,
+        client_type=net_active_window,
+        data=(32, [1, X.CurrentTime, 0, 0, 0]),
+    )
+    mask = X.SubstructureRedirectMask | X.SubstructureNotifyMask
+    root.send_event(ev, event_mask=mask)
+    display.flush()
+
+
+def _send_shortcut(keysym, alt=False):
+    display = _get_display()
+    win_id = _find_window(display, WINDOW_TITLE_MATCH)
+    if win_id is None:
+        return
+    _activate_window(display, win_id)
+    display.sync()
+
+    ctrl = display.keysym_to_keycode(XK.XK_Control_L)
+    alt_kc = display.keysym_to_keycode(XK.XK_Alt_L)
+    key = display.keysym_to_keycode(keysym)
+
+    xtest.fake_input(display, X.KeyPress, ctrl)
+    if alt:
+        xtest.fake_input(display, X.KeyPress, alt_kc)
+    xtest.fake_input(display, X.KeyPress, key)
+    display.sync()
+    xtest.fake_input(display, X.KeyRelease, key)
+    if alt:
+        xtest.fake_input(display, X.KeyRelease, alt_kc)
+    xtest.fake_input(display, X.KeyRelease, ctrl)
+    display.sync()
+
+
+def toggle_mic():
+    _send_shortcut(XK.XK_d)
+
+
+def toggle_camera():
+    _send_shortcut(XK.XK_e)
+
+
+def raise_hand():
+    _send_shortcut(XK.XK_h, alt=True)
+
+
+ACTIONS = {
+    "toggle_mic": toggle_mic,
+    "toggle_camera": toggle_camera,
+    "raise_hand": raise_hand,
+}
+
+
+def run_action(name):
+    action = ACTIONS.get(name)
+    if action:
+        action()

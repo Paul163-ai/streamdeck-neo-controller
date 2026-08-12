@@ -27,6 +27,7 @@ def load_config():
     changed = _ensure_media_page(config)
     changed = _ensure_app_button(config, "3", "spotify.desktop", "Spotify", "media-spotify.png") or changed
     changed = _ensure_app_button(config, "7", "org.gnome.Rhythmbox3.desktop", "Rhythmbox", "media-rhythmbox.png") or changed
+    changed = _ensure_meet_page(config) or changed
     if changed:
         save_config(config)
 
@@ -50,6 +51,23 @@ def _ensure_media_page(config):
         "4": {"type": "media", "action": "volume_down", "name": "Vol -", "icon": icons["volume_down"]},
         "5": {"type": "media", "action": "mute", "name": "Mute", "icon": icons["mute"]},
         "6": {"type": "media", "action": "volume_up", "name": "Vol +", "icon": icons["volume_up"]},
+    }}
+    return True
+
+
+def _ensure_meet_page(config):
+    """Adds the built-in Google Meet page the first time it's missing."""
+    pages = config.setdefault("pages", {})
+    if "meet" in pages:
+        return False
+
+    from deck import meet_icons
+
+    icons = meet_icons.generate_all(ICON_DIR)
+    pages["meet"] = {"keys": {
+        "0": {"type": "meet", "action": "toggle_mic", "name": "Mic", "icon": icons["toggle_mic"]},
+        "1": {"type": "meet", "action": "toggle_camera", "name": "Camera", "icon": icons["toggle_camera"]},
+        "2": {"type": "meet", "action": "raise_hand", "name": "Raise Hand", "icon": icons["raise_hand"]},
     }}
     return True
 

@@ -2,7 +2,7 @@
 
 An unofficial Linux controller for the [Elgato Stream Deck Neo](https://www.elgato.com/en/stream-deck-neo), built because Elgato doesn't ship Linux software. Written for Linux Mint (Cinnamon) but should work on any GTK-based desktop.
 
-It turns the Neo's lower info panel into a live clock, lets you assign installed applications to its 8 keys through a GUI, and adds a media-control page (play/pause, next/previous, volume, mute) reachable via the two touch keys — with real desktop OSD integration, not a reimplementation of it.
+It turns the Neo's lower info panel into a live clock, lets you assign installed applications to its 8 keys through a GUI, and adds Media and Google Meet control pages reachable via the two touch keys — using the desktop's own OSD and Meet's own keyboard shortcuts rather than reimplementing either.
 
 ![Configurator window showing the Home page's 8 assigned keys](assets/screenshot-configurator.png)
 
@@ -15,10 +15,12 @@ It turns the Neo's lower info panel into a live clock, lets you assign installed
   - Drag-and-drop to reorder keys.
   - Right-click a key to rename its label.
   - "Start on login" checkbox.
-- **Media page**, reached via the two touch keys beside the screen (left = jump to Media, right = jump back Home — both permanently lit, no key slot sacrificed):
+- **Two touch keys beside the screen handle all page navigation**, so no page ever has to sacrifice one of its 8 keys for a "switch page" button: the left one (glows purple) cycles through Home → Media → Meet → Home...; the right one (glows orange) always jumps straight back Home.
+- **Media page**:
   - Previous / Play-Pause / Next / **Spotify** (top row)
   - Vol− / Mute / Vol+ / **Rhythmbox** (bottom row, Spotify/Rhythmbox auto-added only if installed)
   - Volume, mute, and playback actions are sent as real `XF86Audio*` key events over X11 (via XTest), so Cinnamon's own on-screen volume/mute overlay appears and playback commands route through the desktop's own "active player" logic — this app doesn't decide which player to control or draw its own OSD.
+- **Google Meet page** — Mic / Camera / Raise Hand. Meet is a web app with no MPRIS/D-Bus hook, so these work by finding the browser window whose title contains "Meet", activating it, and sending Meet's own keyboard shortcuts (Ctrl+D, Ctrl+E, Ctrl+Alt+H). There's no "leave call" button — Meet deliberately has no shortcut for that, to prevent accidental hangups.
 - **Background daemon** (`daemon.py`) — owns the USB connection exclusively, survives the GUI closing, and exposes a system tray icon (`XApp.StatusIcon`):
   - Double-click → opens the configurator (won't spawn a duplicate if one's already open).
   - Right-click → **Shut down**.
@@ -34,11 +36,12 @@ configurator.py      Tkinter GUI. Only ever edits config.json + writes icon
                      conflict with the daemon.
 deck/
   config.py          Load/save config.json, pidfiles, autostart entry.
-                      Also seeds the built-in Media page (and the Spotify/
-                      Rhythmbox buttons, if installed) the first time it's
-                      missing -- never touches a key you've already set.
+                      Also seeds the built-in Media and Meet pages (and the
+                      Spotify/Rhythmbox buttons, if installed) the first
+                      time they're missing -- never touches a key you've
+                      already set.
   controller.py       The device loop: clock rendering, key image rendering,
-                      page switching, action dispatch.
+                      page cycling (PAGE_ORDER), action dispatch.
   apps.py             Installed-app lookup + icon rendering via GTK
                       (Gio.AppInfo / Gtk.IconTheme). Only imported by the
                       GUI and by config.py's one-time page seeding.
@@ -46,6 +49,10 @@ deck/
                       key events (python-xlib/XTest) rather than calling
                       pactl or MPRIS directly.
   media_icons.py       Draws the six media-control glyph icons with Pillow.
+  meet.py              Google Meet actions: finds the Meet browser window by
+                      title, activates it via an EWMH _NET_ACTIVE_WINDOW
+                      message, then sends Meet's own keyboard shortcut.
+  meet_icons.py         Draws the three Meet glyph icons with Pillow.
 assets/
   icon.png / generate_icon.py   The app's own icon (a little 8-key grid).
 packaging/
@@ -59,7 +66,7 @@ Both `daemon.py` and `configurator.py` write a pidfile under `~/.config/streamde
 ### Option A — the `.deb` package
 
 ```bash
-sudo apt install ./packaging/streamdeck-neo-controller_1.0.0_all.deb
+sudo apt install ./packaging/streamdeck-neo-controller_1.1.0_all.deb
 ```
 
 This installs to `/opt/streamdeck-neo-controller`, adds `streamdeck-neo-daemon` / `streamdeck-neo-configurator` to your `PATH`, registers the app in your applications menu, and installs a udev rule so the Neo works without root. Everything it depends on (`python3-pil`, `python3-gi`, `gir1.2-gtk-3.0`, `gir1.2-xapp-1.0`, `python3-tk`, `python3-xlib`, `libhidapi-hidraw0`, `pulseaudio-utils`) is a stock Ubuntu/Mint package — the only thing vendored inside the `.deb` itself is the pure-Python `StreamDeck` library, since Ubuntu's `python3-elgato-streamdeck` package predates Neo support.
@@ -93,7 +100,7 @@ SUBSYSTEM=="usb", ATTRS{idVendor}=="0fd9", ATTRS{idProduct}=="009a", TAG+="uacce
 - **Rename a key's label**: right-click it → **Rename...**
 - **Clear a key**: click it → **Clear key**.
 - **Autostart**: check **Start on login** in the configurator.
-- **Media page**: press the left touch key (glows purple) on the device; press the right one (glows orange) to return Home.
+- **Switch pages**: press the left touch key (glows purple) to cycle Home → Media → Meet; press the right one (glows orange) to jump straight back Home from anywhere.
 - **Quit everything**: right-click the tray icon → **Shut down**.
 
 ## Requirements

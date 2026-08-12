@@ -2,7 +2,7 @@
 # Builds streamdeck-neo-controller_<version>_all.deb from the current source tree.
 set -euo pipefail
 
-VERSION="1.0.1"
+VERSION="1.1.0"
 PKG="streamdeck-neo-controller"
 ARCH="all"
 
