@@ -54,8 +54,9 @@ deck/
   media_icons.py       Draws the six media-control glyph icons with Pillow.
   meet.py              Google Meet actions: finds the Meet browser window by
                       title, activates it via an EWMH _NET_ACTIVE_WINDOW
-                      message, then sends Meet's own keyboard shortcut.
-  meet_icons.py         Draws the three Meet glyph icons with Pillow.
+                      message, then (for most actions) sends one of Meet's
+                      own keyboard shortcuts.
+  meet_icons.py         Draws the Meet page's glyph icons with Pillow.
 assets/
   icon.png / generate_icon.py   The app's own icon (a little 8-key grid).
 packaging/
@@ -69,7 +70,7 @@ Both `daemon.py` and `configurator.py` write a pidfile under `~/.config/streamde
 ### Option A — the `.deb` package
 
 ```bash
-sudo apt install ./packaging/streamdeck-neo-controller_1.1.1_all.deb
+sudo apt install ./packaging/streamdeck-neo-controller_1.2.0_all.deb
 ```
 
 This installs to `/opt/streamdeck-neo-controller`, adds `streamdeck-neo-daemon` / `streamdeck-neo-configurator` to your `PATH`, registers the app in your applications menu, and installs a udev rule so the Neo works without root. Everything it depends on (`python3-pil`, `python3-gi`, `gir1.2-gtk-3.0`, `gir1.2-xapp-1.0`, `python3-tk`, `python3-xlib`, `libhidapi-hidraw0`, `pulseaudio-utils`) is a stock Ubuntu/Mint package — the only thing vendored inside the `.deb` itself is the pure-Python `StreamDeck` library, since Ubuntu's `python3-elgato-streamdeck` package predates Neo support.
