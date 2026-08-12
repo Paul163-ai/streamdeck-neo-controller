@@ -15,6 +15,11 @@ AUTOSTART_FILE = AUTOSTART_DIR / "streamdeck-neo-daemon.desktop"
 
 
 def load_config():
+    # Some of the _ensure_* migrations below write icons directly into
+    # ICON_DIR without creating it themselves, relying on an earlier
+    # migration having done so -- guarantee it exists regardless of order.
+    ICON_DIR.mkdir(parents=True, exist_ok=True)
+
     if not CONFIG_FILE.exists():
         config = {"pages": {"home": {"keys": {}}}}
     else:
@@ -28,6 +33,7 @@ def load_config():
     changed = _ensure_app_button(config, "3", "spotify.desktop", "Spotify", "media-spotify.png") or changed
     changed = _ensure_app_button(config, "7", "org.gnome.Rhythmbox3.desktop", "Rhythmbox", "media-rhythmbox.png") or changed
     changed = _ensure_meet_page(config) or changed
+    changed = _ensure_meet_toggle_icons(config) or changed
     if changed:
         save_config(config)
 
@@ -65,10 +71,36 @@ def _ensure_meet_page(config):
 
     icons = meet_icons.generate_all(ICON_DIR)
     pages["meet"] = {"keys": {
-        "0": {"type": "meet", "action": "toggle_mic", "name": "Mic", "icon": icons["toggle_mic"]},
-        "1": {"type": "meet", "action": "toggle_camera", "name": "Camera", "icon": icons["toggle_camera"]},
+        "0": {
+            "type": "meet", "action": "toggle_mic", "name": "Mic",
+            "icon": icons["toggle_mic"], "icon_off": icons["toggle_mic_off"],
+        },
+        "1": {
+            "type": "meet", "action": "toggle_camera", "name": "Camera",
+            "icon": icons["toggle_camera"], "icon_off": icons["toggle_camera_off"],
+        },
         "2": {"type": "meet", "action": "raise_hand", "name": "Raise Hand", "icon": icons["raise_hand"]},
     }}
+    return True
+
+
+def _ensure_meet_toggle_icons(config):
+    """Backfills icon_off on the Mic/Camera keys for installs whose Meet page
+    was created before the off-state icon existed."""
+    meet_keys = config.get("pages", {}).get("meet", {}).get("keys", {})
+    missing = [
+        entry for entry in meet_keys.values()
+        if entry.get("type") == "meet" and entry.get("action") in ("toggle_mic", "toggle_camera")
+        and "icon_off" not in entry
+    ]
+    if not missing:
+        return False
+
+    from deck import meet_icons
+
+    icons = meet_icons.generate_all(ICON_DIR)
+    for entry in missing:
+        entry["icon_off"] = icons[f"{entry['action']}_off"]
     return True
 
 

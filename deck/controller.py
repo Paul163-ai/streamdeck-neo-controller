@@ -40,6 +40,13 @@ HOME_TOUCH_COLOR = (230, 120, 40)
 # invalidates whatever handle was already open.
 RECONNECT_DELAY = 3
 
+# Meet actions whose icon should reflect on/off state. There's no way to
+# read Meet's actual mic/camera state (no page access, just blind
+# keystrokes), so this is only a locally-tracked assumption that flips on
+# every press -- it can drift out of sync if you also click Meet's own
+# on-screen buttons, or a call starts pre-muted.
+MEET_TOGGLE_ACTIONS = {"toggle_mic", "toggle_camera"}
+
 
 class StreamDeckController:
     def __init__(self):
@@ -55,6 +62,9 @@ class StreamDeckController:
         self.active_page = "home"
         self.next_touch_key = None
         self.home_touch_key = None
+        # action -> bool, True meaning "on" (unmuted / camera on). Assumed
+        # state only -- see MEET_TOGGLE_ACTIONS.
+        self.meet_toggle_state = {}
 
     def connect(self):
         decks = DeviceManager().enumerate()
@@ -100,9 +110,9 @@ class StreamDeckController:
             return
         entry = self._current_keys().get(str(key))
         if entry:
-            self._run_action(entry)
+            self._run_action(key, entry)
 
-    def _run_action(self, entry):
+    def _run_action(self, key, entry):
         kind = entry.get("type", "app")
         if kind == "app":
             argv = entry.get("argv")
@@ -114,7 +124,11 @@ class StreamDeckController:
         elif kind == "media":
             media.run_action(entry.get("action"))
         elif kind == "meet":
-            meet.run_action(entry.get("action"))
+            action = entry.get("action")
+            meet.run_action(action)
+            if action in MEET_TOGGLE_ACTIONS:
+                self.meet_toggle_state[action] = not self.meet_toggle_state.get(action, True)
+                self._render_key(key)
 
     def _reload_config_if_changed(self):
         try:
@@ -136,7 +150,11 @@ class StreamDeckController:
         draw = ImageDraw.Draw(image)
 
         if entry and entry.get("icon"):
-            icon_path = cfg.CONFIG_DIR / entry["icon"]
+            icon_rel = entry["icon"]
+            action = entry.get("action")
+            if action in MEET_TOGGLE_ACTIONS and not self.meet_toggle_state.get(action, True):
+                icon_rel = entry.get("icon_off", icon_rel)
+            icon_path = cfg.CONFIG_DIR / icon_rel
             if icon_path.exists():
                 icon = Image.open(icon_path).convert("RGBA")
                 icon.thumbnail((ICON_MAX_SIZE, ICON_MAX_SIZE), Image.LANCZOS)

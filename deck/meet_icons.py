@@ -5,6 +5,7 @@ from PIL import Image, ImageDraw
 SIZE = 96
 BG = (32, 32, 36, 255)
 FG = (235, 235, 240, 255)
+OFF_RED = (237, 28, 36, 255)
 
 
 def _canvas():
@@ -12,6 +13,17 @@ def _canvas():
     draw = ImageDraw.Draw(img)
     draw.rounded_rectangle([4, 4, SIZE - 4, SIZE - 4], radius=16, fill=BG)
     return img, draw
+
+
+def _with_off_slash(img):
+    """Overlays a red diagonal off-slash (bottom-left to top-right), the
+    same convention Meet's own muted mic/camera icons use. Drawn with a dark
+    halo first so the red reads clearly against the light glyph underneath."""
+    img = img.copy()
+    draw = ImageDraw.Draw(img)
+    draw.line([(16, SIZE - 16), (SIZE - 16, 16)], fill=BG, width=11)
+    draw.line([(16, SIZE - 16), (SIZE - 16, 16)], fill=OFF_RED, width=7)
+    return img
 
 
 def icon_mic():
@@ -46,7 +58,9 @@ def icon_hand():
 
 GENERATORS = {
     "toggle_mic": icon_mic,
+    "toggle_mic_off": lambda: _with_off_slash(icon_mic()),
     "toggle_camera": icon_camera,
+    "toggle_camera_off": lambda: _with_off_slash(icon_camera()),
     "raise_hand": icon_hand,
 }
 

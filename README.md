@@ -21,6 +21,7 @@ It turns the Neo's lower info panel into a live clock, lets you assign installed
   - Vol− / Mute / Vol+ / **Rhythmbox** (bottom row, Spotify/Rhythmbox auto-added only if installed)
   - Volume, mute, and playback actions are sent as real `XF86Audio*` key events over X11 (via XTest), so Cinnamon's own on-screen volume/mute overlay appears and playback commands route through the desktop's own "active player" logic — this app doesn't decide which player to control or draw its own OSD.
 - **Google Meet page** — Mic / Camera / Raise Hand. Meet is a web app with no MPRIS/D-Bus hook, so these work by finding the browser window whose title contains "Meet", activating it, and sending Meet's own keyboard shortcuts (Ctrl+D, Ctrl+E, Ctrl+Alt+H). There's no "leave call" button — Meet deliberately has no shortcut for that, to prevent accidental hangups.
+  - The Mic/Camera icons show a red off-slash when muted/off. There's no way to actually read Meet's state (no page access, just blind keystrokes), so this is only a *locally tracked assumption* that flips every press — it can drift out of sync if you also click Meet's own on-screen buttons, or a call starts pre-muted.
 - **Background daemon** (`daemon.py`) — owns the USB connection exclusively, survives the GUI closing, and exposes a system tray icon (`XApp.StatusIcon`):
   - Double-click → opens the configurator (won't spawn a duplicate if one's already open).
   - Right-click → **Shut down**.
@@ -66,7 +67,7 @@ Both `daemon.py` and `configurator.py` write a pidfile under `~/.config/streamde
 ### Option A — the `.deb` package
 
 ```bash
-sudo apt install ./packaging/streamdeck-neo-controller_1.1.0_all.deb
+sudo apt install ./packaging/streamdeck-neo-controller_1.1.1_all.deb
 ```
 
 This installs to `/opt/streamdeck-neo-controller`, adds `streamdeck-neo-daemon` / `streamdeck-neo-configurator` to your `PATH`, registers the app in your applications menu, and installs a udev rule so the Neo works without root. Everything it depends on (`python3-pil`, `python3-gi`, `gir1.2-gtk-3.0`, `gir1.2-xapp-1.0`, `python3-tk`, `python3-xlib`, `libhidapi-hidraw0`, `pulseaudio-utils`) is a stock Ubuntu/Mint package — the only thing vendored inside the `.deb` itself is the pure-Python `StreamDeck` library, since Ubuntu's `python3-elgato-streamdeck` package predates Neo support.
