@@ -1,11 +1,13 @@
 """Generates simple flat glyph icons for the Google Meet page's keys."""
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 SIZE = 96
 BG = (32, 32, 36, 255)
 FG = (235, 235, 240, 255)
 OFF_RED = (237, 28, 36, 255)
+HANG_UP_RED = (217, 42, 42, 255)
+FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 
 def _canvas():
@@ -56,12 +58,38 @@ def icon_hand():
     return img
 
 
+def icon_captions():
+    img, draw = _canvas()
+    draw.rounded_rectangle([14, 30, SIZE - 14, SIZE - 30], radius=8, outline=FG, width=5)
+    font = ImageFont.truetype(FONT_PATH, 24)
+    draw.text((SIZE / 2, SIZE / 2), "CC", font=font, fill=FG, anchor="mm")
+    return img
+
+
+def icon_hang_up():
+    img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle([4, 4, SIZE - 4, SIZE - 4], radius=16, fill=HANG_UP_RED)
+
+    handset = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    hd = ImageDraw.Draw(handset)
+    cy = SIZE / 2
+    hd.rounded_rectangle([24, cy - 7, 72, cy + 7], radius=7, fill=FG)
+    hd.ellipse([14, cy - 13, 38, cy + 13], fill=FG)
+    hd.ellipse([58, cy - 13, 82, cy + 13], fill=FG)
+    handset = handset.rotate(135, resample=Image.BICUBIC, center=(SIZE / 2, SIZE / 2))
+    img.alpha_composite(handset)
+    return img
+
+
 GENERATORS = {
     "toggle_mic": icon_mic,
     "toggle_mic_off": lambda: _with_off_slash(icon_mic()),
     "toggle_camera": icon_camera,
     "toggle_camera_off": lambda: _with_off_slash(icon_camera()),
     "raise_hand": icon_hand,
+    "toggle_captions": icon_captions,
+    "hang_up": icon_hang_up,
 }
 
 

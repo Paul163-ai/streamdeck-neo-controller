@@ -3,10 +3,21 @@ activating it, then sending Meet's own keyboard shortcuts -- Meet is a web
 app, not a system app, so there's no MPRIS/D-Bus hook like the media page
 uses; this is the only way to drive it from outside the tab.
 
-Shortcuts per Google's own documentation: Ctrl+D toggles the mic, Ctrl+E
-toggles the camera, Ctrl+Alt+H raises/lowers your hand. There's deliberately
-no "leave call" shortcut in Meet (to prevent accidental hangups), so that
-action isn't offered here.
+Shortcuts per Google's own documentation (support.google.com/a/users/answer/
+9896256, support.google.com/meet/answer/9298571): Ctrl+D toggles the mic,
+Ctrl+E toggles the camera, Ctrl+Alt+H raises/lowers your hand, C toggles
+captions.
+
+Meet deliberately has no keyboard shortcut for leaving/hanging up a call (to
+prevent accidental hangups), so "hang up" here is Ctrl+W -- it closes the
+Meet browser tab, which is the closest available equivalent, not a real
+in-app action.
+
+There's no screen-share action: Ctrl+Alt+T ("start presenting") collides
+with Cinnamon's own default "Open Terminal" shortcut, which is grabbed
+globally at the desktop level and intercepts the keystroke before it ever
+reaches the browser -- so it can't be sent reliably without changing that
+system shortcut.
 
 Window matching is a plain title substring match ("Meet"), since Meet runs
 as a browser tab with no separate window class to key off of -- it'll only
@@ -67,7 +78,7 @@ def _activate_window(display, win_id):
     display.flush()
 
 
-def _send_shortcut(keysym, alt=False):
+def _send_shortcut(keysym, ctrl=True, alt=False):
     display = _get_display()
     win_id = _find_window(display, WINDOW_TITLE_MATCH)
     if win_id is None:
@@ -75,11 +86,12 @@ def _send_shortcut(keysym, alt=False):
     _activate_window(display, win_id)
     display.sync()
 
-    ctrl = display.keysym_to_keycode(XK.XK_Control_L)
+    ctrl_kc = display.keysym_to_keycode(XK.XK_Control_L)
     alt_kc = display.keysym_to_keycode(XK.XK_Alt_L)
     key = display.keysym_to_keycode(keysym)
 
-    xtest.fake_input(display, X.KeyPress, ctrl)
+    if ctrl:
+        xtest.fake_input(display, X.KeyPress, ctrl_kc)
     if alt:
         xtest.fake_input(display, X.KeyPress, alt_kc)
     xtest.fake_input(display, X.KeyPress, key)
@@ -87,7 +99,8 @@ def _send_shortcut(keysym, alt=False):
     xtest.fake_input(display, X.KeyRelease, key)
     if alt:
         xtest.fake_input(display, X.KeyRelease, alt_kc)
-    xtest.fake_input(display, X.KeyRelease, ctrl)
+    if ctrl:
+        xtest.fake_input(display, X.KeyRelease, ctrl_kc)
     display.sync()
 
 
@@ -103,10 +116,20 @@ def raise_hand():
     _send_shortcut(XK.XK_h, alt=True)
 
 
+def toggle_captions():
+    _send_shortcut(XK.XK_c, ctrl=False)
+
+
+def hang_up():
+    _send_shortcut(XK.XK_w)
+
+
 ACTIONS = {
     "toggle_mic": toggle_mic,
     "toggle_camera": toggle_camera,
     "raise_hand": raise_hand,
+    "toggle_captions": toggle_captions,
+    "hang_up": hang_up,
 }
 
 

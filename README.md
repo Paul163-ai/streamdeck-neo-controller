@@ -20,8 +20,10 @@ It turns the Neo's lower info panel into a live clock, lets you assign installed
   - Previous / Play-Pause / Next / **Spotify** (top row)
   - Vol− / Mute / Vol+ / **Rhythmbox** (bottom row, Spotify/Rhythmbox auto-added only if installed)
   - Volume, mute, and playback actions are sent as real `XF86Audio*` key events over X11 (via XTest), so Cinnamon's own on-screen volume/mute overlay appears and playback commands route through the desktop's own "active player" logic — this app doesn't decide which player to control or draw its own OSD.
-- **Google Meet page** — Mic / Camera / Raise Hand. Meet is a web app with no MPRIS/D-Bus hook, so these work by finding the browser window whose title contains "Meet", activating it, and sending Meet's own keyboard shortcuts (Ctrl+D, Ctrl+E, Ctrl+Alt+H). There's no "leave call" button — Meet deliberately has no shortcut for that, to prevent accidental hangups.
+- **Google Meet page** — Mic / Camera / Raise Hand / Hang Up (top row), Captions (bottom row). Meet is a web app with no MPRIS/D-Bus hook, so these work by finding the browser window whose title contains "Meet", activating it, and sending Meet's own keyboard shortcuts (Ctrl+D, Ctrl+E, Ctrl+Alt+H, C).
   - The Mic/Camera icons show a red off-slash when muted/off. There's no way to actually read Meet's state (no page access, just blind keystrokes), so this is only a *locally tracked assumption* that flips every press — it can drift out of sync if you also click Meet's own on-screen buttons, or a call starts pre-muted.
+  - **Hang Up** sends Ctrl+W (closes the Meet browser tab) — Meet deliberately has no in-app "leave call" shortcut, to prevent accidental hangups, so this is the closest available equivalent, not a real in-app action.
+  - No screen-share button: Meet's own shortcut for it (Ctrl+Alt+T) collides with Cinnamon's default "Open Terminal" shortcut, which is grabbed globally at the desktop level and intercepts the keystroke before it reaches the browser.
 - **Background daemon** (`daemon.py`) — owns the USB connection exclusively, survives the GUI closing, and exposes a system tray icon (`XApp.StatusIcon`):
   - Double-click → opens the configurator (won't spawn a duplicate if one's already open).
   - Right-click → **Shut down**.

@@ -34,6 +34,7 @@ def load_config():
     changed = _ensure_app_button(config, "7", "org.gnome.Rhythmbox3.desktop", "Rhythmbox", "media-rhythmbox.png") or changed
     changed = _ensure_meet_page(config) or changed
     changed = _ensure_meet_toggle_icons(config) or changed
+    changed = _ensure_meet_extra_buttons(config) or changed
     if changed:
         save_config(config)
 
@@ -80,7 +81,29 @@ def _ensure_meet_page(config):
             "icon": icons["toggle_camera"], "icon_off": icons["toggle_camera_off"],
         },
         "2": {"type": "meet", "action": "raise_hand", "name": "Raise Hand", "icon": icons["raise_hand"]},
+        "3": {"type": "meet", "action": "hang_up", "name": "Hang Up", "icon": icons["hang_up"]},
+        "4": {"type": "meet", "action": "toggle_captions", "name": "Captions", "icon": icons["toggle_captions"]},
     }}
+    return True
+
+
+def _ensure_meet_extra_buttons(config):
+    """Adds the Hang Up/Captions keys for installs whose Meet page was
+    created before they existed. Never touches an occupied key."""
+    meet_keys = config.get("pages", {}).get("meet", {}).get("keys", {})
+    additions = {
+        "3": ("hang_up", "Hang Up"),
+        "4": ("toggle_captions", "Captions"),
+    }
+    missing = {k: v for k, v in additions.items() if k not in meet_keys}
+    if not missing:
+        return False
+
+    from deck import meet_icons
+
+    icons = meet_icons.generate_all(ICON_DIR)
+    for key, (action, name) in missing.items():
+        meet_keys[key] = {"type": "meet", "action": action, "name": name, "icon": icons[action]}
     return True
 
 
