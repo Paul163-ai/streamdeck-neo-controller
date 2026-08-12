@@ -7,7 +7,8 @@ Shortcuts per Google's own documentation (support.google.com/a/users/answer/
 9896256, support.google.com/meet/answer/9298571): Ctrl+D toggles the mic,
 Ctrl+E toggles the camera, Ctrl+Alt+H raises/lowers your hand, C toggles
 captions, Ctrl+Alt+C toggles chat, Ctrl+Alt+P toggles the participants
-panel, Shift+M toggles picture-in-picture.
+panel. "Show Meet" doesn't send a shortcut at all -- it just activates the
+Meet window, useful for bringing the call back to front from any page.
 
 Meet deliberately has no keyboard shortcut for leaving/hanging up a call (to
 prevent accidental hangups), so "hang up" here is Ctrl+W -- it closes the
@@ -138,8 +139,12 @@ def toggle_participants():
     _send_shortcut(XK.XK_p, alt=True)
 
 
-def toggle_picture_in_picture():
-    _send_shortcut(XK.XK_m, ctrl=False, shift=True)
+def show_meet():
+    """Just brings the Meet window to the front -- no shortcut sent."""
+    display = _get_display()
+    win_id = _find_window(display, WINDOW_TITLE_MATCH)
+    if win_id is not None:
+        _activate_window(display, win_id)
 
 
 ACTIONS = {
@@ -150,7 +155,7 @@ ACTIONS = {
     "hang_up": hang_up,
     "toggle_chat": toggle_chat,
     "toggle_participants": toggle_participants,
-    "toggle_picture_in_picture": toggle_picture_in_picture,
+    "show_meet": show_meet,
 }
 
 

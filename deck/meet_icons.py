@@ -95,10 +95,12 @@ def icon_participants():
     return img
 
 
-def icon_picture_in_picture():
+def icon_show_meet():
+    """A window coming to the front -- used for the "just show the Meet
+    window" action, which doesn't send any Meet shortcut."""
     img, draw = _canvas()
-    draw.rounded_rectangle([14, 22, SIZE - 14, SIZE - 26], radius=6, outline=FG, width=5)
-    draw.rounded_rectangle([SIZE - 40, SIZE - 46, SIZE - 18, SIZE - 30], radius=3, fill=FG)
+    draw.rounded_rectangle([14, 14, SIZE - 32, SIZE - 40], radius=5, outline=FG, width=4)
+    draw.rounded_rectangle([30, 32, SIZE - 14, SIZE - 14], radius=5, fill=FG)
     return img
 
 
@@ -128,7 +130,7 @@ GENERATORS = {
     "hang_up": icon_hang_up,
     "toggle_chat": icon_chat,
     "toggle_participants": icon_participants,
-    "toggle_picture_in_picture": icon_picture_in_picture,
+    "show_meet": icon_show_meet,
 }
 
 
