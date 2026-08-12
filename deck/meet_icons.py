@@ -66,6 +66,42 @@ def icon_captions():
     return img
 
 
+def icon_chat():
+    img, draw = _canvas()
+    draw.rounded_rectangle([16, 20, SIZE - 16, 66], radius=14, fill=FG)
+    draw.polygon([(30, 62), (30, 80), (48, 62)], fill=FG)
+    for dx in (-16, 0, 16):
+        cx = SIZE / 2 + dx
+        draw.ellipse([cx - 4, 39, cx + 4, 47], fill=BG)
+    return img
+
+
+def _person(draw, cx, cy, scale=1.0):
+    r = 11 * scale
+    draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=FG)
+    body_w = 30 * scale
+    body_top = cy + r * 0.7
+    draw.pieslice([cx - body_w / 2, body_top, cx + body_w / 2, body_top + body_w], start=180, end=360, fill=FG)
+
+
+def icon_participants():
+    img, draw = _canvas()
+    back = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    _person(ImageDraw.Draw(back), SIZE / 2 - 14, 38, scale=0.8)
+    img.alpha_composite(back)
+    front = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    _person(ImageDraw.Draw(front), SIZE / 2 + 12, 46, scale=1.0)
+    img.alpha_composite(front)
+    return img
+
+
+def icon_picture_in_picture():
+    img, draw = _canvas()
+    draw.rounded_rectangle([14, 22, SIZE - 14, SIZE - 26], radius=6, outline=FG, width=5)
+    draw.rounded_rectangle([SIZE - 40, SIZE - 46, SIZE - 18, SIZE - 30], radius=3, fill=FG)
+    return img
+
+
 def icon_hang_up():
     img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
@@ -90,6 +126,9 @@ GENERATORS = {
     "raise_hand": icon_hand,
     "toggle_captions": icon_captions,
     "hang_up": icon_hang_up,
+    "toggle_chat": icon_chat,
+    "toggle_participants": icon_participants,
+    "toggle_picture_in_picture": icon_picture_in_picture,
 }
 
 

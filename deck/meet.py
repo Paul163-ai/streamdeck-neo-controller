@@ -6,7 +6,8 @@ uses; this is the only way to drive it from outside the tab.
 Shortcuts per Google's own documentation (support.google.com/a/users/answer/
 9896256, support.google.com/meet/answer/9298571): Ctrl+D toggles the mic,
 Ctrl+E toggles the camera, Ctrl+Alt+H raises/lowers your hand, C toggles
-captions.
+captions, Ctrl+Alt+C toggles chat, Ctrl+Alt+P toggles the participants
+panel, Shift+M toggles picture-in-picture.
 
 Meet deliberately has no keyboard shortcut for leaving/hanging up a call (to
 prevent accidental hangups), so "hang up" here is Ctrl+W -- it closes the
@@ -78,7 +79,7 @@ def _activate_window(display, win_id):
     display.flush()
 
 
-def _send_shortcut(keysym, ctrl=True, alt=False):
+def _send_shortcut(keysym, ctrl=True, alt=False, shift=False):
     display = _get_display()
     win_id = _find_window(display, WINDOW_TITLE_MATCH)
     if win_id is None:
@@ -88,15 +89,20 @@ def _send_shortcut(keysym, ctrl=True, alt=False):
 
     ctrl_kc = display.keysym_to_keycode(XK.XK_Control_L)
     alt_kc = display.keysym_to_keycode(XK.XK_Alt_L)
+    shift_kc = display.keysym_to_keycode(XK.XK_Shift_L)
     key = display.keysym_to_keycode(keysym)
 
     if ctrl:
         xtest.fake_input(display, X.KeyPress, ctrl_kc)
     if alt:
         xtest.fake_input(display, X.KeyPress, alt_kc)
+    if shift:
+        xtest.fake_input(display, X.KeyPress, shift_kc)
     xtest.fake_input(display, X.KeyPress, key)
     display.sync()
     xtest.fake_input(display, X.KeyRelease, key)
+    if shift:
+        xtest.fake_input(display, X.KeyRelease, shift_kc)
     if alt:
         xtest.fake_input(display, X.KeyRelease, alt_kc)
     if ctrl:
@@ -124,12 +130,27 @@ def hang_up():
     _send_shortcut(XK.XK_w)
 
 
+def toggle_chat():
+    _send_shortcut(XK.XK_c, alt=True)
+
+
+def toggle_participants():
+    _send_shortcut(XK.XK_p, alt=True)
+
+
+def toggle_picture_in_picture():
+    _send_shortcut(XK.XK_m, ctrl=False, shift=True)
+
+
 ACTIONS = {
     "toggle_mic": toggle_mic,
     "toggle_camera": toggle_camera,
     "raise_hand": raise_hand,
     "toggle_captions": toggle_captions,
     "hang_up": hang_up,
+    "toggle_chat": toggle_chat,
+    "toggle_participants": toggle_participants,
+    "toggle_picture_in_picture": toggle_picture_in_picture,
 }
 
 

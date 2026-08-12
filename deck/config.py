@@ -83,17 +83,26 @@ def _ensure_meet_page(config):
         "2": {"type": "meet", "action": "raise_hand", "name": "Raise Hand", "icon": icons["raise_hand"]},
         "3": {"type": "meet", "action": "hang_up", "name": "Hang Up", "icon": icons["hang_up"]},
         "4": {"type": "meet", "action": "toggle_captions", "name": "Captions", "icon": icons["toggle_captions"]},
+        "5": {"type": "meet", "action": "toggle_chat", "name": "Chat", "icon": icons["toggle_chat"]},
+        "6": {"type": "meet", "action": "toggle_participants", "name": "People", "icon": icons["toggle_participants"]},
+        "7": {
+            "type": "meet", "action": "toggle_picture_in_picture", "name": "PiP",
+            "icon": icons["toggle_picture_in_picture"],
+        },
     }}
     return True
 
 
 def _ensure_meet_extra_buttons(config):
-    """Adds the Hang Up/Captions keys for installs whose Meet page was
-    created before they existed. Never touches an occupied key."""
+    """Adds keys for installs whose Meet page was created before they
+    existed. Never touches an already-occupied key."""
     meet_keys = config.get("pages", {}).get("meet", {}).get("keys", {})
     additions = {
         "3": ("hang_up", "Hang Up"),
         "4": ("toggle_captions", "Captions"),
+        "5": ("toggle_chat", "Chat"),
+        "6": ("toggle_participants", "People"),
+        "7": ("toggle_picture_in_picture", "PiP"),
     }
     missing = {k: v for k, v in additions.items() if k not in meet_keys}
     if not missing:
