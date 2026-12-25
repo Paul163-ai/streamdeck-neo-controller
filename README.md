@@ -10,6 +10,7 @@ It turns the Neo's lower info panel into a live clock, lets you assign installed
 
 - **Live clock** on the lower info panel (`h:mm AM/PM` + date), updates only when the displayed text actually changes.
 - **8 assignable keys** on the Home page — launch any installed application, with its real icon pulled from your GTK icon theme.
+- **Running-app dot and long press to close** -- a green dot marks any assigned app with a window open. Tap a key to launch its app; hold it for about a second to close it (the same as clicking its X, so apps can still ask about unsaved work). Works on X11 and Wayland, but needs Cinnamon.
 - **GUI configurator** (`configurator.py`):
   - Search picker over every installed app (via `Gio.AppInfo`, so it respects `.desktop` files properly — no hand-rolled parsing).
   - Drag-and-drop to reorder keys.
@@ -47,7 +48,10 @@ deck/
                       page cycling (PAGE_ORDER), action dispatch.
   apps.py             Installed-app lookup + icon rendering via GTK
                       (Gio.AppInfo / Gtk.IconTheme). Only imported by the
-                      GUI and by config.py's one-time page seeding.
+                      GUI, by config.py's one-time page seeding, and by the
+                      controller to match keys to running apps.
+  running.py           Asks Cinnamon over D-Bus which apps have windows open,
+                      and asks them to close.
   media.py             Media actions, implemented as synthetic XF86Audio*
                       key events (python-xlib/XTest) rather than calling
                       pactl or MPRIS directly.

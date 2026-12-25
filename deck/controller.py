@@ -15,9 +15,11 @@ from PIL import Image, ImageDraw, ImageFont
 from StreamDeck.DeviceManager import DeviceManager
 from StreamDeck.ImageHelpers import PILHelper
 
+from . import apps as app_index
 from . import config as cfg
 from . import media
 from . import meet
+from . import running
 
 FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 TIME_FORMAT = "%-I:%M %p"
@@ -25,6 +27,13 @@ DATE_FORMAT = "%a %d %b"
 BRIGHTNESS = 60
 ICON_MAX_SIZE = 70
 LABEL_MAX_CHARS = 10
+
+# Holding an app key this long closes the app instead of launching it.
+LONG_PRESS_S = 0.8
+# The "running" dot: bottom right of the icon, clear of the label below it.
+DOT_CENTRE = (86, 66)
+DOT_RADIUS = 6
+DOT_COLOR = (60, 210, 90)
 
 # The two touch keys beside the screen aren't part of any page -- they're
 # permanent navigation, since they exist outside the 8-key grid (nothing to
@@ -65,6 +74,12 @@ class StreamDeckController:
         # action -> bool, True meaning "on" (unmuted / camera on). Assumed
         # state only -- see MEET_TOGGLE_ACTIONS.
         self.meet_toggle_state = {}
+        # .desktop ids with open windows, as last reported by Cinnamon.
+        self.running_ids = set()
+        self._app_ids_cache = {}
+        # key -> Timer, for app keys currently held down.
+        self._held = {}
+        self._held_lock = threading.Lock()
 
     def connect(self):
         decks = DeviceManager().enumerate()
@@ -94,6 +109,7 @@ class StreamDeckController:
 
     def _on_key(self, deck, key, state):
         if not state:
+            self._on_key_up(key)
             return
         if key == self.next_touch_key:
             pages_present = [p for p in PAGE_ORDER if p in self.config.get("pages", {})]
@@ -109,8 +125,58 @@ class StreamDeckController:
             self._render_all_keys()
             return
         entry = self._current_keys().get(str(key))
-        if entry:
+        if not entry:
+            return
+        if entry.get("type", "app") == "app":
+            # Wait to see whether this is a tap (launch, on release) or a
+            # long press (close). Media and Meet keys still act instantly.
+            timer = threading.Timer(LONG_PRESS_S, self._on_long_press, (key, entry))
+            timer.daemon = True
+            timer.entry = entry
+            with self._held_lock:
+                self._held[key] = timer
+            timer.start()
+        else:
             self._run_action(key, entry)
+
+    def _on_key_up(self, key):
+        # Whoever removes the key from _held gets to act on it, so a release
+        # right on the threshold can't both launch and close.
+        with self._held_lock:
+            timer = self._held.pop(key, None)
+        if timer:
+            timer.cancel()
+            self._run_action(key, timer.entry)
+
+    def _on_long_press(self, key, entry):
+        with self._held_lock:
+            if self._held.pop(key, None) is None:
+                return
+        # Nothing open to close: treat it as an ordinary press.
+        if not running.request_quit(self._app_ids(entry)):
+            self._run_action(key, entry)
+
+    def _app_ids(self, entry):
+        cache_key = (entry.get("app_id"), tuple(entry.get("argv") or ()))
+        if cache_key not in self._app_ids_cache:
+            self._app_ids_cache[cache_key] = app_index.desktop_ids_for(
+                entry.get("argv"), entry.get("app_id"))
+        return self._app_ids_cache[cache_key]
+
+    def _is_running(self, entry):
+        return entry.get("type", "app") == "app" and bool(self._app_ids(entry) & self.running_ids)
+
+    def _update_running(self):
+        """Redraw any key whose app has opened or closed since the last check."""
+        now_running = running.running_ids() or set()
+        if now_running == self.running_ids:
+            return
+        keys = self._current_keys()
+        before = {k: self._is_running(e) for k, e in keys.items()}
+        self.running_ids = now_running
+        for k, entry in keys.items():
+            if self._is_running(entry) != before[k]:
+                self._render_key(int(k))
 
     def _run_action(self, key, entry):
         kind = entry.get("type", "app")
@@ -138,6 +204,7 @@ class StreamDeckController:
         if mtime != self.config_mtime:
             self.config_mtime = mtime
             self.config = cfg.load_config()
+            self._app_ids_cache = {}
             self._render_all_keys()
 
     def _render_all_keys(self):
@@ -168,6 +235,13 @@ class StreamDeckController:
             bbox = draw.textbbox((0, 0), label, font=self.label_font)
             w = bbox[2] - bbox[0]
             draw.text(((image.width - w) / 2 - bbox[0], 78), label, font=self.label_font, fill="white")
+
+        if entry and self._is_running(entry):
+            x, y = DOT_CENTRE
+            r = DOT_RADIUS
+            # Black ring so it stands out against any icon colour.
+            draw.ellipse((x - r - 2, y - r - 2, x + r + 2, y + r + 2), fill="black")
+            draw.ellipse((x - r, y - r, x + r, y + r), fill=DOT_COLOR)
 
         with self.lock:
             self.deck.set_key_image(key, PILHelper.to_native_key_format(self.deck, image))
@@ -216,9 +290,15 @@ class StreamDeckController:
         while self.running:
             self._render_clock()
             self._reload_config_if_changed()
+            self._update_running()
             time.sleep(1 - (time.time() % 1))
 
     def _safe_disconnect(self):
+        # A key held when the device dropped out will never send its release.
+        with self._held_lock:
+            for timer in self._held.values():
+                timer.cancel()
+            self._held.clear()
         if self.deck is None:
             return
         try:

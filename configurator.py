@@ -206,6 +206,7 @@ class ConfiguratorApp(tk.Tk):
             self._home_keys()[str(key)] = {
                 "type": "app",
                 "name": app["name"],
+                "app_id": app["id"],
                 "argv": app["argv"],
                 "icon": icon_rel,
             }
